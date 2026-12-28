@@ -333,6 +333,7 @@ beforeEach(() => {
 });
 
 describe('QuranReader', () => {
+  // On a cold Jest run, the first render also loads React Native's lazy modules.
   test('renders surahs and opens a surah with Arabic and translation text', async () => {
     const renderer = await renderReader();
 
@@ -343,7 +344,7 @@ describe('QuranReader', () => {
 
     expectText(renderer, arabicAyah.text);
     expectText(renderer, translationAyah.text);
-  });
+  }, 30_000);
 
   test('reopens saved Arabic and translation after an offline restart', async () => {
     const online = await openFirstSurah();
