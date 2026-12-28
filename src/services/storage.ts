@@ -572,6 +572,14 @@ export async function deleteAllLocalData(): Promise<void> {
     results.push({ status: 'rejected', reason });
   }
 
+  try {
+    const { clearQuranCache } =
+      require('@/services/quranCache') as typeof import('@/services/quranCache');
+    await clearQuranCache(resetEpoch);
+  } catch (reason) {
+    results.push({ status: 'rejected', reason });
+  }
+
   results.push(
     ...(await Promise.allSettled([
       clearAllNotifications(resetEpoch),

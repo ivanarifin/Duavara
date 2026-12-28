@@ -34,6 +34,35 @@ type MockedAudio = {
   isAudioDownloaded: jest.Mock;
 };
 
+jest.mock('react-native-fs', () => {
+  const files = new Map<string, string>();
+  return {
+    CachesDirectoryPath: '/cache',
+    mkdir: jest.fn(),
+    exists: async () => files.size > 0,
+    readDir: async () =>
+      Array.from(files.keys(), (path, index) => ({
+        path,
+        name: path.split('/').pop(),
+        mtime: new Date(index),
+      })),
+    writeFile: async (path: string, data: string) => files.set(path, data),
+    readFile: async (path: string) => files.get(path),
+    unlink: async (path: string) => {
+      if (path === '/cache/duavara-quran-v1') files.clear();
+      else files.delete(path);
+    },
+    touch: async (path: string) => {
+      const data = files.get(path);
+      if (data) {
+        files.delete(path);
+        files.set(path, data);
+      }
+    },
+    files,
+  };
+});
+
 jest.mock('@/services/quran', () => {
   const mocks: MockedQuran = {
     getSurahs: jest.fn(),
@@ -44,6 +73,7 @@ jest.mock('@/services/quran', () => {
   };
 
   return {
+    ...jest.requireActual('@/services/quran'),
     DEFAULT_RECITER_EDITION: 'ar.alafasy',
     DEFAULT_TRANSLATION_EDITION: 'en.sahih',
     QURAN_SOURCE:
@@ -136,6 +166,7 @@ const mockStream = audioMocks.stream;
 const mockIsAudioDownloaded = audioMocks.isAudioDownloaded;
 const renderers = new Set<ReactTestRenderer.ReactTestRenderer>();
 
+import { clearQuranCache, getSurahText } from '@/services/quranCache';
 import { QuranReader } from '@/components/QuranReader';
 
 const summary: SurahSummary = {
@@ -273,6 +304,7 @@ afterEach(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.requireMock('react-native-fs').files.clear();
 
   mockStream.mockResolvedValue(undefined);
   mockIsAudioDownloaded.mockResolvedValue(false);
@@ -311,6 +343,51 @@ describe('QuranReader', () => {
 
     expectText(renderer, arabicAyah.text);
     expectText(renderer, translationAyah.text);
+  });
+
+  test('reopens saved Arabic and translation after an offline restart', async () => {
+    const online = await openFirstSurah();
+    await ReactTestRenderer.act(async () => online.unmount());
+    renderers.delete(online);
+    for (const request of [
+      mockGetSurahs,
+      mockGetTranslationEditions,
+      mockGetVerseByVerseReciters,
+      mockGetSurah,
+    ]) {
+      request.mockRejectedValue(new Error('Offline'));
+    }
+
+    const offline = await openFirstSurah();
+    expectText(offline, arabicAyah.text);
+    expectText(offline, translationAyah.text);
+    await press(offline, 'Open Reading settings');
+    await press(offline, 'Clear cached Quran text');
+    expectText(offline, 'Cached Quran text cleared.');
+    expect(jest.requireMock('react-native-fs').files.size).toBe(0);
+    expect(mockToggleBookmark).not.toHaveBeenCalled();
+  });
+
+  test('requests the preferred Indonesian edition, falling back to English if absent', async () => {
+    const indonesian = {
+      ...translationEdition,
+      language: 'id',
+      identifier: 'id.indonesian',
+    };
+    mockGetReaderPreferences.mockResolvedValue({
+      ...DEFAULT_QURAN_READER_PREFERENCES,
+      translationEditionId: indonesian.identifier,
+      translationLanguage: 'id',
+    });
+    mockGetTranslationEditions.mockResolvedValueOnce({
+      data: [translationEdition, indonesian],
+    });
+    await openFirstSurah();
+    expect(mockGetSurah).toHaveBeenCalledWith(1, 'id.indonesian');
+
+    mockGetSurah.mockClear();
+    await openFirstSurah();
+    expect(mockGetSurah).toHaveBeenCalledWith(1, 'en.sahih');
   });
 
   test('searches related translation terms and labels their scope', async () => {
@@ -449,5 +526,47 @@ describe('QuranReader', () => {
       },
       expect.any(Function),
     );
+  });
+});
+
+describe('Quran text cache', () => {
+  test('evicts the least recently read text, keeping the catalogue and recent hits', async () => {
+    const files: Map<string, string> =
+      jest.requireMock('react-native-fs').files;
+    const dir = '/cache/duavara-quran-v1';
+    files.set(`${dir}/surahs`, '[]');
+    mockGetSurah.mockImplementation(async (number: number) => ({
+      data: { ...arabicDetail, number },
+    }));
+    for (let number = 1; number <= 50; number++) await getSurahText(number);
+    mockGetSurah.mockRejectedValueOnce(new Error('Offline'));
+    await expect(getSurahText(1)).resolves.toEqual(arabicDetail);
+    await getSurahText(51);
+    expect(files.size).toBe(51);
+    expect(files.has(`${dir}/surahs`)).toBe(true);
+    expect(files.has(`${dir}/text-1-quran-uthmani`)).toBe(true);
+    expect(files.has(`${dir}/text-2-quran-uthmani`)).toBe(false);
+  });
+
+  test('rejects corrupt, incomplete or mismatched text on a network failure', async () => {
+    const files: Map<string, string> =
+      jest.requireMock('react-native-fs').files;
+    mockGetSurah.mockRejectedValue(new Error('Offline'));
+    for (const raw of [
+      'bad json',
+      JSON.stringify({ ...arabicDetail, ayahs: [] }),
+      JSON.stringify({ ...arabicDetail, number: 2 }),
+      JSON.stringify({ ...translationDetail, edition: translationEdition }),
+    ]) {
+      files.set('/cache/duavara-quran-v1/text-1-quran-uthmani', raw);
+      await expect(getSurahText(1)).rejects.toThrow('Offline');
+    }
+  });
+
+  test('clearing while a request is pending prevents it refilling the cache', async () => {
+    const request = getSurahText(1);
+    await clearQuranCache();
+    await expect(request).resolves.toEqual(arabicDetail);
+    expect(jest.requireMock('react-native-fs').files.size).toBe(0);
   });
 });

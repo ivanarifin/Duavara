@@ -167,7 +167,7 @@ function isQuranAyah(value: unknown): value is QuranAyah {
   );
 }
 
-function isSurahDetail(value: unknown): value is SurahDetail {
+export function isSurahDetail(value: unknown): value is SurahDetail {
   return (
     isRecord(value) &&
     isSurahSummary(value) &&
@@ -177,11 +177,11 @@ function isSurahDetail(value: unknown): value is SurahDetail {
   );
 }
 
-function isSurahSummaryList(value: unknown): value is SurahSummary[] {
+export function isSurahSummaryList(value: unknown): value is SurahSummary[] {
   return Array.isArray(value) && value.every(isSurahSummary);
 }
 
-function isEditionList(value: unknown): value is QuranEdition[] {
+export function isEditionList(value: unknown): value is QuranEdition[] {
   return Array.isArray(value) && value.every(isQuranEdition);
 }
 

@@ -98,6 +98,23 @@ describe('Quran reader preference storage', () => {
     await AsyncStorage.clear();
   });
 
+  test('uses an Indonesian default only until a reader chooses an edition', async () => {
+    await expect(getReaderPreferences('id-ID')).resolves.toMatchObject({
+      translationLanguage: 'id',
+      translationEditionId: 'id.indonesian',
+    });
+    await expect(getReaderPreferences('fr-FR')).resolves.toMatchObject({
+      translationEditionId: 'en.sahih',
+    });
+    await saveReaderPreferences({
+      translationLanguage: 'en',
+      translationEditionId: 'en.sahih',
+    });
+    await expect(getReaderPreferences('id-ID')).resolves.toMatchObject({
+      translationEditionId: 'en.sahih',
+    });
+  });
+
   test('persists preferences under a separate key and normalizes invalid values', async () => {
     const saved = await saveReaderPreferences({
       arabicFontSize: 40,
