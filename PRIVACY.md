@@ -28,4 +28,6 @@ These requests are made only for the requested functionality. Duavara does not s
 
 ## Retention and deletion
 
+The Quran reader caches the surah and edition lists and up to 50 recently opened surah texts by edition in the device's app cache. **Reading settings → Clear cached Quran text** removes just these copies. The operating system can also evict them.
+
 Duavara retains app data locally until you use **Prayer settings → Delete all local data** or uninstall the app. This deletes saved places, caches, worship progress, Quran downloads, mosque notes, Zakat data, and scheduled Duavara reminders from the device. Duavara does not retain network request data on its own servers. External services may retain request data under their own policies.

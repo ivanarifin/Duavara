@@ -139,6 +139,8 @@ There is no `.env` file, backend, API key, or project-specific runtime configura
 - [OpenStreetMap Overpass API](https://overpass-api.de/) for nearby mosque search. The app displays OpenStreetMap attribution in the results section.
 - The Android or iOS platform geocoder for a best-effort nearby-region label in the header. It may use the platform's network-backed provider.
 
+The Quran reader starts with Indonesian on Indonesian-language devices when available. A saved translation choice takes priority. The reader tries the network first and keeps the surah list, edition lists and 50 recently read text entries on this device for offline use. Arabic and each translation count separately. The system can reclaim cache space. Use **Reading settings → Clear cached Quran text** to remove these copies while keeping bookmarks, progress and audio downloads.
+
 Network-backed screens show an error and can be retried if a service is unavailable. Prayer times and Qibla require coordinates; Quran and Discover load their data when opened. The Zakat calculator and worship progress do not require a network connection after the app is installed.
 
 Calculation results are estimates based on the selected method and coordinates. Local mosque timetables or local moon-sighting decisions may differ. Ramadan dates shown by the API can differ from local moon sighting.

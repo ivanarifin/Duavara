@@ -83,10 +83,17 @@ export async function isBookmarked(
   );
 }
 
-export async function getReaderPreferences(): Promise<QuranReaderPreferences> {
-  return normalizeQuranReaderPreferences(
-    await readJson(QURAN_READER_PREFERENCES_KEY),
-  );
+export async function getReaderPreferences(
+  locale = Intl.DateTimeFormat().resolvedOptions().locale,
+): Promise<QuranReaderPreferences> {
+  const saved = await readJson(QURAN_READER_PREFERENCES_KEY);
+  if (saved === null && /^id(?:[-_]|$)/i.test(locale)) {
+    return normalizeQuranReaderPreferences({
+      translationLanguage: 'id',
+      translationEditionId: 'id.indonesian',
+    });
+  }
+  return normalizeQuranReaderPreferences(saved);
 }
 
 export async function saveReaderPreferences(

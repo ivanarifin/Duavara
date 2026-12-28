@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/documents',
+  CachesDirectoryPath: '/cache',
+  exists: jest.fn().mockResolvedValue(true),
   readDir: jest.fn().mockResolvedValue([]),
   unlink: jest.fn().mockResolvedValue(undefined),
 }));
@@ -291,6 +293,9 @@ describe('delete all local data', () => {
     await AsyncStorage.setItem('other-app.key', 'keep');
 
     await deleteAllLocalData();
+    expect(jest.requireMock('react-native-fs').unlink).toHaveBeenCalledWith(
+      '/cache/duavara-quran-v1',
+    );
 
     expect(await AsyncStorage.getItem('duavara.settings')).toBeNull();
     expect(await AsyncStorage.getItem('duavara.quran.bookmarks')).toBeNull();

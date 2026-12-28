@@ -34,6 +34,11 @@ import {
   SurahSummary,
 } from '@/services/quran';
 import {
+  clearQuranCache,
+  getSurahText,
+  readerCatalog,
+} from '@/services/quranCache';
+import {
   isAudioDownloaded,
   QuranAudioPlayer,
   QuranAudioState,
@@ -230,11 +235,11 @@ function QuranReaderContent({ onClose }: { onClose: () => void }) {
     setListLoading(true);
     setListError(null);
 
-    quranClient
-      .getSurahs()
-      .then(response => {
+    readerCatalog
+      .surahs()
+      .then(list => {
         if (cancelled) return;
-        setSurahs(response.data);
+        setSurahs(list);
         setListLoading(false);
       })
       .catch(error => {
@@ -253,22 +258,26 @@ function QuranReaderContent({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      quranClient.getTranslationEditions(),
-      quranClient.getVerseByVerseReciters(),
+      readerCatalog.translations().catch(() => []),
+      readerCatalog.reciters().catch(() => []),
       getBookmarks(),
       getProgress(),
       getReaderPreferences(),
     ])
       .then(
         ([
-          translationResponse,
-          reciterResponse,
+          availableTranslations,
+          availableReciters,
           savedBookmarks,
           savedProgress,
           savedPreferences,
         ]) => {
           if (cancelled) return;
-          const availableTranslations = translationResponse.data;
+          if (!availableTranslations.length || !availableReciters.length) {
+            setNotice(
+              'Some Quran options are unavailable. You can still read Arabic text.',
+            );
+          }
           const savedEdition =
             availableTranslations.find(
               edition =>
@@ -295,7 +304,7 @@ function QuranReaderContent({ onClose }: { onClose: () => void }) {
 
           setTranslationEditionId(safePreferences.translationEditionId);
           setTranslations(availableTranslations);
-          setReciters(reciterResponse.data);
+          setReciters(availableReciters);
           setBookmarks(savedBookmarks);
           setProgress(savedProgress);
 
@@ -345,18 +354,17 @@ function QuranReaderContent({ onClose }: { onClose: () => void }) {
     setDetailError(null);
     setDownloadedAyahNumbers(new Set());
 
-    quranClient
-      .getSurah(selectedSurah.number)
-      .then(async arabicResponse => {
+    getSurahText(selectedSurah.number)
+      .then(async arabic => {
         const [translationResult, audioResult] = await Promise.allSettled([
-          quranClient.getSurah(selectedSurah.number, translationEditionId),
+          getSurahText(selectedSurah.number, translationEditionId),
           quranClient.getSurah(selectedSurah.number, reciterEditionId),
         ]);
         if (cancelled) return;
 
         const translation =
           translationResult.status === 'fulfilled'
-            ? translationResult.value.data
+            ? translationResult.value
             : null;
         const audioAyahs =
           audioResult.status === 'fulfilled'
@@ -389,7 +397,7 @@ function QuranReaderContent({ onClose }: { onClose: () => void }) {
         ].filter(Boolean);
 
         setContent({
-          arabic: arabicResponse.data,
+          arabic,
           translation,
           audioByAyah,
           metadataNotice: unavailable.length
@@ -1230,6 +1238,10 @@ function ReadingSettings({
   onSelectTranslation: (edition: QuranEdition) => void;
   onClose: () => void;
 }) {
+  const [cacheNotice, setCacheNotice] = useState('');
+  useEffect(() => {
+    if (visible) setCacheNotice('');
+  }, [visible]);
   const visibleTranslations = translations.filter(
     edition => edition.language === preferences.translationLanguage,
   );
@@ -1387,6 +1399,35 @@ function ReadingSettings({
             ) : (
               <Text style={styles.settingsEmpty}>
                 No editions are available for this language.
+              </Text>
+            )}
+            <Text style={styles.settingsSectionLabel}>OFFLINE READING</Text>
+            <Pressable
+              style={styles.settingsEdition}
+              accessibilityRole="button"
+              accessibilityLabel="Clear cached Quran text"
+              accessibilityHint="Keeps bookmarks, progress and downloaded audio."
+              onPress={() => {
+                setCacheNotice('');
+                clearQuranCache().then(
+                  () => setCacheNotice('Cached Quran text cleared.'),
+                  () => setCacheNotice('Could not clear cached Quran text.'),
+                );
+              }}
+            >
+              <Text style={styles.settingsEditionName}>
+                Clear cached Quran text
+              </Text>
+              <Text style={styles.settingsEditionMeta}>
+                Keep bookmarks, progress and downloaded audio.
+              </Text>
+            </Pressable>
+            {!!cacheNotice && (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={styles.settingsEmpty}
+              >
+                {cacheNotice}
               </Text>
             )}
           </ScrollView>
